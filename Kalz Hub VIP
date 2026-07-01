@@ -1,0 +1,459 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+
+local plr = Players.LocalPlayer
+
+pcall(function()
+	local old = plr.PlayerGui:FindFirstChild("KALZ_HUB")
+	if old then
+		old:Destroy()
+	end
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "KALZ_HUB"
+gui.ResetOnSpawn = false
+gui.Parent = plr.PlayerGui
+
+-- MAIN
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0,260,0,340) -- Ukuran disesuaikan karena BRING WOOD dihapus
+Main.Position = UDim2.new(0.5,-130,0.5,-170)
+Main.BackgroundColor3 = Color3.fromRGB(0,0,0)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Draggable = true
+Main.Parent = gui
+
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0,16)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Thickness = 2.5
+MainStroke.Parent = Main
+
+-- TITLE
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,40)
+Title.Position = UDim2.new(0,0,0,5)
+Title.BackgroundTransparency = 1
+Title.Text = "KALZ HUB"
+Title.Font = Enum.Font.GothamBlack
+Title.TextSize = 24
+Title.Parent = Main
+
+local TitleStroke = Instance.new("UIStroke")
+TitleStroke.Thickness = 1.5
+TitleStroke.Parent = Title
+
+-- DAFTAR FITUR (BRING WOOD HAPUS)
+local buttonNames = {
+	"INFINITE JUMP",
+	"NO CLIP",
+	"WALK CLOUD",
+	"ESP CHEST",
+	"ESP PLAYER",
+	"SPEED",
+	"JUMP",
+	"FULLBRIGHT",
+	"REMOVE FOG",
+	"HIT BOX",
+	"SAVE TP"
+}
+
+-- SCROLL
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1,-20,1,-70)
+Scroll.Position = UDim2.new(0,10,0,45)
+Scroll.BackgroundTransparency = 1
+Scroll.BorderSizePixel = 0
+Scroll.ScrollBarThickness = 3
+Scroll.CanvasSize = UDim2.new(0,0,0,#buttonNames * 45)
+Scroll.Parent = Main
+
+local states = {}
+local rainbowButtons = {}
+local savedCFrame = nil 
+
+-- Backup Default Lighting
+local defaultFogStart = Lighting.FogStart
+local defaultFogEnd = Lighting.FogEnd
+local defaultClockTime = Lighting.ClockTime
+local defaultAmbient = Lighting.Ambient
+local defaultBrightness = Lighting.Brightness or 2
+local defaultOutdoorAmbient = Lighting.OutdoorAmbient or Color3.fromRGB(128, 128, 128)
+
+local baseSpeed = 16
+local baseJump = 50
+
+-- Variabel Pendukung Fitur
+local cloudPart = nil
+local currentRainbowColor = Color3.new(1,1,1)
+
+-- LOOP UNTUK MEMBUAT TOMBOL
+for i,v in ipairs(buttonNames) do
+	states[v] = false
+
+	local rowContainer = Instance.new("Frame")
+	rowContainer.Size = UDim2.new(0.9, 0, 0, 38)
+	rowContainer.Position = UDim2.new(0.05, 0, 0, (i-1)*45)
+	rowContainer.BackgroundTransparency = 1
+	rowContainer.Parent = Scroll
+
+	local btn = Instance.new("TextButton")
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Parent = rowContainer
+
+	if v == "SAVE TP" then
+		btn.Size = UDim2.new(0.7, -5, 1, 0)
+		btn.Position = UDim2.new(0, 0, 0, 0)
+		btn.Text = "SAVE TP : OFF"
+	else
+		btn.Size = UDim2.new(1, 0, 1, 0)
+		btn.Position = UDim2.new(0, 0, 0, 0)
+		btn.Text = v.." : OFF"
+	end
+	
+	btn.BackgroundColor3 = Color3.fromRGB(45,45,55)
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0,10)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(80,80,80)
+	stroke.Parent = btn
+
+	-- TOMBOL TAMBAHAN "TP" (RGB hanya menyala saat diklik lalu menghilang)
+	if v == "SAVE TP" then
+		local tpBtn = Instance.new("TextButton")
+		tpBtn.Size = UDim2.new(0.3, 0, 1, 0)
+		tpBtn.Position = UDim2.new(0.7, 5, 0, 0)
+		tpBtn.BackgroundColor3 = Color3.fromRGB(45,45,55)
+		tpBtn.Font = Enum.Font.GothamBlack
+		tpBtn.TextSize = 13
+		tpBtn.Text = "TP"
+		tpBtn.TextColor3 = Color3.new(1,1,1)
+		tpBtn.Parent = rowContainer
+		
+		Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0,10)
+		local tpStroke = Instance.new("UIStroke")
+		tpStroke.Color = Color3.fromRGB(80,80,80)
+		tpStroke.Parent = tpBtn
+		
+		tpBtn.MouseButton1Click:Connect(function()
+			-- Efek RGB Menyala saat diklik
+			rainbowButtons[tpBtn] = tpStroke
+			
+			if savedCFrame then
+				local char = plr.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					hrp.CFrame = savedCFrame
+				end
+			end
+			
+			-- Durasi warna RGB menyala (0.25 detik) lalu menghilang kembali normal
+			task.wait(0.25)
+			rainbowButtons[tpBtn] = nil
+			tpBtn.BackgroundColor3 = Color3.fromRGB(45,45,55)
+			tpStroke.Color = Color3.fromRGB(80,80,80)
+		end)
+	end
+
+	btn.MouseButton1Click:Connect(function()
+		states[v] = not states[v]
+
+		if states[v] then
+			btn.Text = v.." : ON"
+			rainbowButtons[btn] = stroke
+			
+			if v == "SAVE TP" then
+				local char = plr.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					savedCFrame = hrp.CFrame
+				end
+			end
+		else
+			btn.Text = v.." : OFF"
+			rainbowButtons[btn] = nil
+			btn.BackgroundColor3 = Color3.fromRGB(45,45,55)
+			stroke.Color = Color3.fromRGB(80,80,80)
+			
+			if v == "SAVE TP" then
+				savedCFrame = nil
+			end
+		end
+		
+		local char = plr.Character
+		if char then
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				if v == "SPEED" then
+					hum.WalkSpeed = states[v] and (baseSpeed * 4) or baseSpeed
+				elseif v == "JUMP" then
+					if hum.UseJumpPower then
+						hum.JumpPower = states[v] and (baseJump * 1.5) or baseJump
+					else
+						hum.JumpHeight = states[v] and (7.2 * 1.5) or 7.2
+					end
+				end
+			end
+		end
+
+		if v == "WALK CLOUD" and not states[v] then
+			if cloudPart then
+				cloudPart:Destroy()
+				cloudPart = nil
+			end
+		end
+	end)
+end
+
+-- AMBIL CHARACTER BARU SAAT RESPOND/SPAWN KEMBALI
+plr.CharacterAdded:Connect(function(char)
+	local hum = char:WaitForChild("Humanoid", 5)
+	if hum then
+		if states["SPEED"] then hum.WalkSpeed = baseSpeed * 4 end
+		if states["JUMP"] then
+			if hum.UseJumpPower then hum.JumpPower = baseJump * 1.5 else hum.JumpHeight = 7.2 * 1.5 end
+		end
+	end
+end)
+
+-- LOOP PERMANEN SPEED
+RunService.Heartbeat:Connect(function()
+	local char = plr.Character
+	if char then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			if states["SPEED"] and hum.WalkSpeed ~= (baseSpeed * 4) then
+				hum.WalkSpeed = baseSpeed * 4
+			end
+		end
+	end
+end)
+
+-- INFINITE JUMP
+UserInputService.JumpRequest:Connect(function()
+	if states["INFINITE JUMP"] then
+		local char = plr.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end)
+
+-- NO CLIP
+RunService.Stepped:Connect(function()
+	if states["NO CLIP"] and plr.Character then
+		for _, part in ipairs(plr.Character:GetChildren()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
+end)
+
+-- WALK CLOUD LOGIC
+RunService.Heartbeat:Connect(function()
+	if states["WALK CLOUD"] and plr.Character then
+		local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			if not cloudPart or not cloudPart.Parent then
+				cloudPart = Instance.new("Part")
+				cloudPart.Name = "WalkCloudPart"
+				cloudPart.Size = Vector3.new(5, 0.5, 5)
+				cloudPart.Transparency = 1
+				cloudPart.Anchored = true
+				cloudPart.CanCollide = true
+				cloudPart.Parent = Workspace
+				cloudPart.Position = hrp.Position - Vector3.new(0, 2.75, 0)
+			else
+				cloudPart.Position = Vector3.new(hrp.Position.X, cloudPart.Position.Y, hrp.Position.Z)
+			end
+		end
+	else
+		if cloudPart then
+			cloudPart:Destroy()
+			cloudPart = nil
+		end
+	end
+end)
+
+-- FUNGSI FILTER MOB
+local function isMob(model)
+	if not model:IsA("Model") then return false end
+	if model.Name == plr.Name or Players:GetPlayerFromCharacter(model) then return false end
+	
+	if model:FindFirstChild("Humanoid") or model:FindFirstChild("HumanoidRootPart") then
+		return true
+	end
+	return false
+end
+
+-- LOGIKA HITBOX & ESP
+local function processObject(obj)
+	if (obj:IsA("Model") or obj:IsA("BasePart")) and (obj.Name:lower():find("chest") or obj.Name:lower():find("peti")) then
+		RunService.Heartbeat:Connect(function()
+			if states["ESP CHEST"] then
+				if not obj:FindFirstChild("ChestESP") then
+					local highlight = Instance.new("Highlight")
+					highlight.Name = "ChestESP"
+					highlight.FillColor = Color3.fromRGB(0, 255, 0)
+					highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+					highlight.FillTransparency = 0.4
+					highlight.Parent = obj
+				end
+			else
+				local esp = obj:FindFirstChild("ChestESP")
+				if esp then esp:Destroy() end
+			end
+		end)
+	end
+
+	if isMob(obj) then
+		local root = obj:WaitForChild("HumanoidRootPart", 5)
+		if root then
+			local defaultSize = root.Size
+			RunService.Heartbeat:Connect(function()
+				if states["HIT BOX"] then
+					if not root:FindFirstChild("HitboxVisual") then
+						local box = Instance.new("SelectionBox")
+						box.Name = "HitboxVisual"
+						box.Color3 = Color3.fromRGB(255, 0, 0)
+						box.Adornee = root
+						box.Parent = root
+						
+						root.Size = Vector3.new(22, 22, 22)
+						root.CanCollide = false
+					end
+				else
+					local visual = root:FindFirstChild("HitboxVisual")
+					if visual then
+						visual:Destroy()
+						root.Size = defaultSize
+					end
+				end
+			end)
+		end
+	end
+end
+
+-- ESP PLAYER SYSTEM
+RunService.Heartbeat:Connect(function()
+	local allPlayers = Players:GetPlayers()
+	for i = 1, #allPlayers do
+		local p = allPlayers[i]
+		if p ~= plr and p.Character then
+			if states["ESP PLAYER"] then
+				local pHighlight = p.Character:FindFirstChild("PlayerESP")
+				if not pHighlight then
+					pHighlight = Instance.new("Highlight")
+					pHighlight.Name = "PlayerESP"
+					pHighlight.FillTransparency = 0.5
+					pHighlight.OutlineTransparency = 0
+					pHighlight.Parent = p.Character
+				end
+				pHighlight.FillColor = currentRainbowColor
+				pHighlight.OutlineColor = currentRainbowColor
+			else
+				local pHighlight = p.Character:FindFirstChild("PlayerESP")
+				if pHighlight then pHighlight:Destroy() end
+			end
+		end
+	end
+end)
+
+-- Scan Workspace bertahap bersih anti lag
+task.spawn(function()
+	local descendants = Workspace:GetDescendants()
+	for i = 1, #descendants do
+		processObject(descendants[i])
+		if i % 150 == 0 then task.wait() end
+	end
+end)
+
+Workspace.DescendantAdded:Connect(processObject)
+
+-- LIGHTING LOOP
+task.spawn(function()
+	while task.wait(0.1) do
+		if states["FULLBRIGHT"] then
+			Lighting.ClockTime = 14
+			Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+			Lighting.Brightness = 12
+			Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+		else
+			Lighting.ClockTime = defaultClockTime
+			Lighting.Ambient = defaultAmbient
+			Lighting.Brightness = defaultBrightness
+			Lighting.OutdoorAmbient = defaultOutdoorAmbient
+		end
+
+		if states["REMOVE FOG"] then
+			Lighting.FogStart = 999999
+			Lighting.FogEnd = 999999
+		else
+			Lighting.FogStart = defaultFogStart
+			Lighting.FogEnd = defaultFogEnd
+		end
+	end
+end)
+
+-- CREDIT
+local Credit = Instance.new("TextLabel")
+Credit.Size = UDim2.new(1,0,0,18)
+Credit.Position = UDim2.new(0,0,1,-22)
+Credit.BackgroundTransparency = 1
+Credit.Text = "BY REY"
+Credit.Font = Enum.Font.GothamBlack
+Credit.TextSize = 11
+Credit.TextColor3 = Color3.fromRGB(255,0,255)
+Credit.Parent = Main
+
+local CreditStroke = Instance.new("UIStroke")
+CreditStroke.Thickness = 1
+CreditStroke.Parent = Credit
+
+-- MINI SHOW/HIDE
+local Toggle = Instance.new("TextButton")
+Toggle.Size = UDim2.new(0,28,0,28)
+Toggle.Position = UDim2.new(0,10,0.5,-14)
+Toggle.BackgroundTransparency = 1
+Toggle.Text = "👑"
+Toggle.TextSize = 22
+Toggle.Font = Enum.Font.GothamBold
+Toggle.TextColor3 = Color3.new(1,1,1)
+Toggle.Active = true
+Toggle.Draggable = true
+Toggle.Parent = gui
+
+local visible = true
+
+Toggle.MouseButton1Click:Connect(function()
+	visible = not visible
+	Main.Visible = visible
+end)
+
+-- RGB SYSTEM
+local hue = 0
+RunService.RenderStepped:Connect(function(dt)
+	hue = (hue + dt * 0.15) % 1
+	local rgb = Color3.fromHSV(hue,1,1)
+	currentRainbowColor = rgb
+
+	MainStroke.Color = rgb
+	Title.TextColor3 = rgb
+	TitleStroke.Color = rgb
+	CreditStroke.Color = rgb
+
+	for btn, stroke in pairs(rainbowButtons) do
+		btn.BackgroundColor3 = rgb
+		stroke.Color = rgb
+	end
+end)
